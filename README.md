@@ -2,10 +2,12 @@
 
 #### Now you can manage your DInput devices natively in addition to FFB Support!
 <img width="977" height="807" alt="image" src="https://github.com/user-attachments/assets/7c26c733-375b-4e08-a33b-9463960d46f6" />
+--
 
 ### [Try the Unity Windows build Demo here!](https://drive.google.com/file/d/1SvM4DBmxlxXGa7BHosT_V4RgLyhLclFv/view?usp=sharing)
+<img width="2559" height="1436" alt="image" src="https://github.com/user-attachments/assets/50781dbc-b250-4c9f-9a7d-38d2db9c6f15" />
 
-_! Please bind your DirectInput device keys by pressing the F2 button, or by clicking the Quick Setup button (the top-left side of the screen) after playing the demo._
+_Please bind your DirectInput device keys by pressing the F2 button, or by clicking the Quick Setup button (the top-left side of the screen) after playing the demo._
 
 ---
 
