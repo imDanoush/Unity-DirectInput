@@ -110,9 +110,13 @@ namespace DirectInputManager
         internal static extern int GetSupportedFFBEffects([MarshalAs(UnmanagedType.LPStr)] string guidInstance, out uint mask);
 
 
+        // The .NET Standard 2.1 reference assembly marks UnmanagedType.SafeArray and VarEnum obsolete (CS0618); .NET Framework 4.8
+        // and .NET 5+ do not. DEBUG1 really returns a SAFEARRAY of BSTRs, so the marshalling stays as it is.
+#pragma warning disable CS0618
         [DllImport(DLLFile, CharSet = CharSet.Ansi)]
         internal static extern int DEBUG1([MarshalAs(UnmanagedType.LPStr)] string guidInstance,
             [MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_BSTR)] out string[] DEBUGDATA);
+#pragma warning restore CS0618
 #pragma warning restore CA2101 // Specify marshaling for P/Invoke string arguments
 #pragma warning restore IDE0079 // Remove unnecessary suppression
 

@@ -2,10 +2,6 @@
 
 #### Now you can manage your DInput devices natively in addition to FFB Support!
 
-![Unity-DirectInput Banner](https://github.com/MrTimcakes/Unity-DirectInput/blob/assets/UnityDirectInputBanner.png)
-
----
-
 ### [Try the Unity Windows build Demo here!](https://drive.google.com/file/d/1IsOmUG8XddhxAxufZc0VPJ8WfZ7Fnmte/view)
 
 _! Please bind your DirectInput device keys by pressing the F2 button, or by clicking the Quick Setup button (the top-left side of the screen) after playing the demo._
@@ -32,16 +28,14 @@ The package will create a virtual device inside Unity's Input System. This devic
 
 # Quick Start
 
-![image](https://github.com/user-attachments/assets/12feffae-5311-4603-a983-fee9ed45e372)
-
-# Installation
+## Installation
 
 > Prerequisite: This package requires the use of Unity's new Input System to ensure [com.unity.inputsystem](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.0/manual/QuickStartGuide.html) is installed in the project. Install it via the package manager:
 > `Window -> Package Manager => Input System`, recommended only to activate and use this Input System.
 
-## Installation Options:
+### Installation Options:
 
-### **Recommended: Unity Package Manager (Git URL)**
+**Recommended: Unity Package Manager (Git URL)**
 
 **Step-by-step UPM installation:**
 
@@ -64,14 +58,14 @@ https://github.com/imDanoush/Unity-DirectInput.git
 If you prefer manual installation or don't have Git installed:
 
 - Download the plugin package from the Releases section
-- Copy the `Plugin` folder from this repository directly into your Unity project's `Assets` folder
-- Import the example UnityPackage included with the plugin
+- Copy the package into your Unity project's `Packages` folder (the native DLL ships inside `Runtime/Plugins/DLL/`)
+- Import one of the example UnityPackages from `Samples~/`
 
 ### **After Installation**
 
 Regardless of installation method, **restart Unity** to ensure proper DLL loading and access to the new runtime UI features.
 
-> **Note:** Folders ending with `~` are excluded by Unity during import and contain the Windows ForceFeedback Explorer application located at `./DirectInputExplorer~\DirectInputExplorer\bin\` for advanced device testing and configuration.
+> **Note:** Folders ending with `~` are excluded by Unity during import and contain the Windows `DirectInputExplorer` application located at `src~/DirectInputExplorer~/DirectInputExplorer/bin/` for advanced device testing and configuration.
 
 ## Supported ForceFeedback Effects
 
@@ -88,14 +82,14 @@ Regardless of installation method, **restart Unity** to ensure proper DLL loadin
 | Spring           | ✅   |
 | Square           | ✅   |
 | Triangle         | ✅   |
-| CustomForce      | ℹ️   |
-| Front Collision  | ✅   |
-| Rear Collision   | ✅   |
-| Left Collision   | ✅   |
-| RightCollision   | ✅   |
+| CustomForce      | ✅   |
+| Front Collision  | ✅   |
+| Rear Collision   | ✅   |
+| Left Collision   | ✅   |
+| Right Collision  | ✅   |
 
 [comment]: <> (✅ ℹ️ 🔲)
-Note that everything is adjustable in the native DLL. The collision effects are only in the Unity project. This is optimized to be used in the Unity Game Engine only.
+Note that everything is adjustable in the native DLL. The collision effects are only in the Unity sample packages, not in the native DLL. This is optimized to be used in the Unity Game Engine only.
 
 Custom Force plays a list of samples (-10000..10000 each) at a sample period in microseconds through
 `DIManager.UpdateCustomForceNative(guid, samples, samplePeriod)`; the device must enumerate
@@ -172,19 +166,16 @@ The DirectInputManager should run on Windows 10 22H2 and newer (e.g., Windows 11
 
 For developers working on the project:
 
-- Visual Studio 2026 (v145 toolset, the DLL uses C++20)
+- Visual Studio 2026 (v145 toolset; the DLL compiles with `/std:c++latest`, currently C++23)
 - .NET 5 SDK for the Explorer (.NET 5 is out of support; a newer SDK builds it with a warning)
 - Windows SDK (for DirectInput headers)
-- Microsoft Visual C++ Redistributable
 - C++ build tools if modifying the native DLL
-  You _may_ need to enable "allow unsafe code" in the Player Settings of your Unity project to build your game, or not - not tested.
 
 ### User Requirements
 
 For end users running the built application:
 
-- Microsoft Visual C++ Redistributable
-- .NET 5 Runtime
+- .NET 5 Runtime (Explorer only)
 - Windows 10 22H2 or newer (Can be used in Windows 7+ theoretically, but not tested)
 - The DirectInputForceFeedback.dll must be properly deployed alongside the application
 - No special DirectX installation is required on modern Windows, as DirectInput is part of the OS
@@ -237,7 +228,7 @@ These enhancements would enable support for devices with multiple force feedback
 # Tests and engineering notes
 
 - `src~/DirectInputManager.Tests~`: xunit tests of the managed layer (struct layouts, HRESULT handling,
-  poll change detection) that run on any OS with `dotnet test`.
+  state equality used for poll change detection) that run on any OS with `dotnet test`.
 - `Tests/Editor`: the same layout checks as NUnit tests for the Unity Test Runner.
 - `src~/DirectInputForceFeedback~/tests/helpers_test.cpp`: tests of the DLL's platform-independent
   helpers (GUID validation, axis clamping, POV to d-pad bits, direction vector); build command in the
