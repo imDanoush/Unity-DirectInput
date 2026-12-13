@@ -10,9 +10,12 @@
   </PropertyGroup>
   
   <ItemGroup>
-    <Compile Include="..\..\..\Runtime\DirectInputManager.cs" Link="DirectInputManager.cs">
+    <Compile Include="..\..\..\Runtime\DirectInputManager*.cs" Link="%(Filename)%(Extension)">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Compile>
+    <None Include="..\..\..\Runtime\Plugins\DLL\DirectInputForceFeedback.dll" Link="DirectInputForceFeedback.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>

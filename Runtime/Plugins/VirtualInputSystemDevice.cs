@@ -3,7 +3,6 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
-// using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Layouts;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Utilities;
@@ -211,7 +210,7 @@ public struct FlatJoyState2State : IInputStateTypeInfo
     [InputControl(name = "dpad3/down", bit = 13, displayName = "Down")]
     [InputControl(name = "dpad3/left", bit = 14, displayName = "Left")]
     [InputControl(name = "dpad3/right", bit = 15, displayName = "Right")]
-    public UInt16 rgdwPOV; // Store each DPAD in chunks of 4 bits inside a 16-bit Unsigned integer
+    public UInt16 rgdwPOV; // Store each DPAD in chunks of 4 bits inside a 16-bit Unsigned integer   
 }
 
 //////////////////////////////////////////////////////////////
@@ -221,7 +220,6 @@ public struct FlatJoyState2State : IInputStateTypeInfo
 #if UNITY_EDITOR
 [InitializeOnLoad]
 #endif
-[DefaultExecutionOrder(-740)]
 [InputControlLayout(displayName = "DirectInput Device", stateType = typeof(FlatJoyState2State))]
 public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
 {
@@ -240,35 +238,63 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
     {
         if (isFullyDone)
             return;
-        isFullyDone = false;
-        DIManager.Initialize();                                                                               // Start DirectInput if it's not already
-        DIManager.EnumerateDevices();                                                                         // Scan for available devices
-                                                                                                              // await DIManager.EnumerateDevicesAsync();                                                           // Async allows to detect enumeration issues but causes issues with domain reloads as await yields and processes devices before layouts can be built
-        DIManager.OnDeviceAdded += DIDeviceAdded;                                                             // Register handler for when a device is attached
-        GenerateISLayouts();                                                                                  // Create InputSystem Layouts for the DI Devices
-        AddAllDIDevicesToIS();                                                                                // Create InputSystem Devices for the DI Devices
-        isFullyDone = true;
-        Debug.Assert(isFullyDone == true, "DirectInputDevice has NOT been Initiated therefore Direct Input Is NOT Ready!!");
+        if (!DIManager.Initialize())                                                                          // Start DirectInput if it's not already
+            return;                                                                                           // DIManager reported why, with what to do
+        try
+        {
+#if UNITY_EDITOR
+            DIManager.EnumerateDevices(EditorApplication.isPlayingOrWillChangePlaymode);                      // Edit mode re-runs this on every script compile: device notes only for Play Mode
+#else
+            DIManager.EnumerateDevices();                                                                     // Scan for available devices
+#endif
+            // Not EnumerateDevicesAsync: its await yields and processes devices before layouts can be built, which causes issues with domain reloads.
+            DIManager.OnDeviceAdded -= DIDeviceAdded;                                                         // A failed earlier attempt may have registered it
+            DIManager.OnDeviceAdded += DIDeviceAdded;                                                         // Register handler for when a device is attached
+            GenerateISLayouts();                                                                              // Create InputSystem Layouts for the DI Devices
+            AddAllDIDevicesToIS();                                                                            // Create InputSystem Devices for the DI Devices
+            isFullyDone = true;
+        }
+        catch (Exception ex)                                                                                  // An exception here would escape a static constructor and disable this type
+        {
+            DirectInputLogger.Report(DirectInputNotificationSeverity.Error, "DirectInput devices could not be added to the Input System", ex.ToString());
+        }
     }
 
     public static void GenerateISLayouts()
     {
         foreach (DeviceInfo device in DIManager.Devices)
         {
-            InputSystem.RegisterLayout<DirectInputDevice>($"DI_{device.productName}", matches:                  // Create a layout so we can uniquely address this device
-              new InputDeviceMatcher().WithProduct($"DID_{device.productName}")                                 // Interface name to match our device against
+            string layoutName = $"DI_{device.productName}";
+            if (InputSystem.LoadLayout(layoutName) != null) { continue; }                                      // Re-registering recreates every device of that layout
+            InputSystem.RegisterLayout<DirectInputDevice>(layoutName, matches:                                  // Create a layout so we can uniquely address this device
+              new InputDeviceMatcher().WithProduct($"DID_{device.productName}", supportRegex: false)            // Product names may contain regex metacharacters
             );
         }
     }
 
+    private ActiveDeviceInfo m_Adi;                                                                          // The DIManager entry this device listens to
+
     protected override void FinishSetup()
     {
-        if (DIManager.Attach(this.description.serial))
-        {                                                       // Doing this in FinishSetup allows events to be re-created on Domain reloads
-            DIManager.ActiveDevices[this.description.serial].OnDeviceRemoved += this.DIDeviceRemoved;       // Register a handler for when the device is removed
-            DIManager.ActiveDevices[this.description.serial].OnDeviceStateChange += this.DeviceStateChanged;    // Register a handler for when the device state changes
-        }
+        if (DIManager.Attach(this.description.serial) && DIManager.GetADI(this.description.serial, out ActiveDeviceInfo ADI))
+            Bind(ADI);                                                                                         // Doing this in FinishSetup allows events to be re-created on Domain reloads
         base.FinishSetup();
+    }
+
+    private void Bind(ActiveDeviceInfo ADI)
+    {
+        Unbind();
+        m_Adi = ADI;
+        ADI.OnDeviceRemoved += this.DIDeviceRemoved;                                                          // Register a handler for when the device is removed
+        ADI.OnDeviceStateChange += this.DeviceStateChanged;                                                   // Register a handler for when the device state changes
+    }
+
+    private void Unbind()
+    {
+        if (m_Adi == null) return;
+        m_Adi.OnDeviceRemoved -= this.DIDeviceRemoved;
+        m_Adi.OnDeviceStateChange -= this.DeviceStateChanged;
+        m_Adi = null;
     }
 
     public override void MakeCurrent()
@@ -277,20 +303,52 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
         Current = this;
     }
 
+    protected override void OnAdded()
+    {
+        base.OnAdded();
+        // The poll delivers only changes, and a state polled before this device was added is dropped (DeviceStateChanged), so a control
+        // that had not moved since read 0 until it moved: deliver the last polled state once.
+        if (m_Adi != null && m_Adi.hasState) DeviceStateChanged(m_Adi.deviceInfo, m_Adi.lastState);
+    }
+
+    // The Input System RESETS a device that cannot sync (InputManager.SyncAllDevices: when the Editor becomes active and after entering
+    // Play; in a player when focus returns), and a reset device reads its default state - a steering axis at 0 = full lock - until the
+    // poll next delivers a change. A sync re-delivers the last polled state instead. The DLL
+    // acquires DISCL_BACKGROUND, so the device runs in the background too (else a player disables and zeroes it on focus loss).
+    protected override unsafe long ExecuteCommand(InputDeviceCommand* commandPtr)
+    {
+        if (commandPtr->type == RequestSyncCommand.Type)
+        {
+            if (m_Adi == null || !m_Adi.hasState) return InputDeviceCommand.GenericFailure;
+            DeviceStateChanged(m_Adi.deviceInfo, m_Adi.lastState);
+            return InputDeviceCommand.GenericSuccess;
+        }
+        if (commandPtr->type == QueryCanRunInBackground.Type)
+        {
+            ((QueryCanRunInBackground*)commandPtr)->canRunInBackground = true;
+            return InputDeviceCommand.GenericSuccess;
+        }
+        return base.ExecuteCommand(commandPtr);
+    }
+
     protected override void OnRemoved()
     {
         base.OnRemoved();
         if (Current == this) { Current = null; }
+        Unbind();                                                                                              // The ActiveDeviceInfo outlives this InputDevice
     }
 
     public void OnUpdate()
     {
-        DIManager.Poll(this.description.serial);
+        // DIManager.Destroy followed by Attach makes a new ActiveDeviceInfo; follow it, or input freezes.
+        if (DIManager.GetADI(this.description.serial, out ActiveDeviceInfo ADI) && !ReferenceEquals(ADI, m_Adi))
+            Bind(ADI);
+        DIManager.Poll(this.description.serial); // TODO: Make ASYNC 
     }
 
     public static bool AddDIDeviceToIS(DeviceInfo device)
     {
-        if (InputSystem.devices.OfType<DirectInputDevice>().Where(d => d.description.serial == device.guidInstance).Any()) { return true; } // Device already exists
+        if (InputSystem.devices.OfType<DirectInputDevice>().Where(d => d.description.serial == device.guidInstance).Any()) { return DIManager.Attach(device); } // Device already exists; OnUpdate binds it to a new attach
         if (DIManager.Attach(device))
         {                                                                        // Attach to DirectInput device, proceed if successfully connected
             try
@@ -303,9 +361,10 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
                     capabilities = $@"{{""FFBCapable"":{device.FFBCapable.ToString().ToLower()}}}",
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                Debug.Log($"While D-Input Manager can handle, the Unity's new Input System can not handle and add the {device.productName} into their list, probably that is not Direct Input and might be an X-Input device!\nTherefore, DInput Manager skips this input device.");
+                DirectInputLogger.Report(DirectInputNotificationSeverity.Warning, $"The Input System could not add {device.productName}",
+                    $"Device: {device.productName} {device.guidInstance}\n{ex.GetType().Name}: {ex.Message}\nDirectInput skips this device.");
                 DIManager.Destroy(device);
                 return false;
             }
@@ -316,27 +375,21 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
 
     public static void DIDeviceAdded(DeviceInfo device)
     {
-        Debug.Log($"<color=#9416f9>[DirectInputManager]</color> <color=#6affff>DIDeviceAdded: {device.productName} : {device.guidProduct}</color>");
         GenerateISLayouts();                                                                                   // Ensure a layout is ready for the new device
         AddDIDeviceToIS(device);                                                                               // Add device to IS
     }
 
     protected void DIDeviceRemoved(DeviceInfo device)
     {
-        Debug.Log($"<color=#9416f9>[DirectInputManager]</color> <color=#ff0000>DIDeviceRemoved: {device.productName} : {device.guidProduct}</color>");
         InputSystem.RemoveDevice(this);                                                                        // Remove device from InputSystem, DIManager handles destroying the device for us :)
     }
 
-    protected void DeviceStateChanged(DeviceInfo device, FlatJoyState2 state)
+    protected unsafe void DeviceStateChanged(DeviceInfo device, FlatJoyState2 state)
     {
-        // Convert FlatJoyState2 to FlatJoyState2State (The InputSystem Type)
-        GCHandle handle = GCHandle.Alloc(state, GCHandleType.Pinned);
-        FlatJoyState2State ISState = (FlatJoyState2State)Marshal.PtrToStructure(handle.AddrOfPinnedObject(), typeof(FlatJoyState2State));
-        handle.Free();
-
-        InputDevice ISDevice = InputSystem.devices.OfType<DirectInputDevice>().Where(d => d.description.serial == device.guidInstance).FirstOrDefault(); // "this" caused issues after domain reload
-        if (ISDevice != null)
-            InputSystem.QueueStateEvent(ISDevice, ISState);                                                      // Notify InputSystem with updated state
+        // Same field layout (Tests/Editor/AbiLayoutTests), so reinterpret instead of marshalling: no allocation per state change.
+        // OnRemoved unbinds a removed device, and RecreateDevice removes the old instance first, so "this" is the live device.
+        if (added)
+            InputSystem.QueueStateEvent(this, *(FlatJoyState2State*)&state);                                    // Notify InputSystem with updated state
     }
 
     private static void AddAllDIDevicesToIS()
@@ -345,29 +398,6 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
             AddDIDeviceToIS(device);
     }
 
-    // #if UNITY_EDITOR
-    // [MenuItem("FFBDev/Add All DI Devices To IS")]
-    // #endif
-    // private static void AddAllDIDevicesToIS(){
-    //   foreach (DeviceInfo device in DIManager.Devices)
-    //     AddDIDeviceToIS(device);
-    // }
-
-    // #if UNITY_EDITOR
-    // [MenuItem("FFBDev/Remove All Devices From IS")]
-    // private static void RemoveAllDevices(){
-    //   while(InputSystem.devices.OfType<DirectInputDevice>().Any()){
-    //     InputSystem.RemoveDevice(InputSystem.devices.OfType<DirectInputDevice>().First());
-    //   }
-    // }
-
-    // [MenuItem("FFBDev/Remove All Layouts From IS")]
-    // private static void RemoveAllLayouts(){
-    //   foreach (DeviceInfo device in DIManager.Devices){
-    //     InputSystem.RemoveLayout($"DI_{device.productName}");
-    //   }
-    // }
-    // #endif
 }
 
 //////////////////////////////////////////////////////////////
@@ -380,7 +410,6 @@ public class DirectInputDevice : InputDevice, IInputUpdateCallbackReceiver
 #if UNITY_EDITOR
 [InitializeOnLoad]
 #endif
-[DefaultExecutionOrder(-740)]
 public class CenterAxisProcessor : InputProcessor<float>
 {
 #if UNITY_EDITOR
@@ -403,7 +432,6 @@ public class CenterAxisProcessor : InputProcessor<float>
 #if UNITY_EDITOR
 [InitializeOnLoad]
 #endif
-[DefaultExecutionOrder(-740)]
 public class SmartInvertProcessor : InputProcessor<float>
 {
 #if UNITY_EDITOR

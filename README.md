@@ -1,6 +1,6 @@
-# Native DirectInput (and ForceFeedback) Support for Unity
+# Unity DirectInput Force Feedback W/ Input Manager!
 
-#### Now you can manage your DInput devices natively, in addition to FFB Support!
+#### Now you can manage your DInput devices natively in addition to FFB Support!
 
 ![Unity-DirectInput Banner](https://github.com/MrTimcakes/Unity-DirectInput/blob/assets/UnityDirectInputBanner.png)
 
@@ -59,14 +59,6 @@ https://github.com/imDanoush/Unity-DirectInput.git
 
 7. **Install**: Click the **Install** button and Unity will download and install the package
 
-**Benefits of UPM Git installation:**
-
-- ✅ Direct installation from GitHub repository
-- ✅ Automatic updates when you push new versions
-- ✅ Clean project structure with proper dependency management
-- ✅ Easy to share across team members
-- ✅ Version control integration
-
 ### **Alternative: Manual Installation**
 
 If you prefer manual installation or don't have Git installed:
@@ -103,7 +95,37 @@ Regardless of installation method, **restart Unity** to ensure proper DLL loadin
 | RightCollision   | ✅   |
 
 [comment]: <> (✅ ℹ️ 🔲)
-Note that everything is adjustable in the native DLL. The Custom Force effect exists but has not been fully implemented, and the collision effects are only in the Unity project. This is optimized to be used in the Unity Game Engine only.
+Note that everything is adjustable in the native DLL. The collision effects are only in the Unity project. This is optimized to be used in the Unity Game Engine only.
+
+Custom Force plays a list of samples (-10000..10000 each) at a sample period in microseconds through
+`DIManager.UpdateCustomForceNative(guid, samples, samplePeriod)`; the device must enumerate
+`GUID_CustomForce` (check with `DIManager.TryGetSupportedFFBEffects`). Ramp Force plays once from
+start to end over a duration in microseconds (`UpdateRampForceNative(guid, start, end, duration)`);
+a ramp cannot run forever, so every update replays it.
+
+### Windows only
+
+Every assembly in this package and in its samples is built for the Windows 64-bit standalone target only (`UNITY_STANDALONE_WIN`). When the active build target is anything else (Android, macOS, Linux, consoles, WebGL, ...), Unity skips the package, in the Editor too. Nothing runs and nothing is added to the build. Players are 64-bit Windows only, because the DLL is x64.
+
+Your own scripts that call `DIManager` need the same restriction, or they will not compile for other targets. Put them in an assembly definition with the same constraint, or wrap the calls in `#if UNITY_STANDALONE_WIN`.
+
+### Safety
+
+Nothing switches a device's motors on by itself. Attaching a device, listing its effects or loading a settings file creates no effect. An effect starts only when your code enables it, and it starts at zero force.
+
+A DirectInput magnitude or gain is not a physical torque. A software stop cannot guarantee that a wheel stops if the driver or the device fails, so keep the wheelbase's own stop within reach while you test.
+
+### Notifications (on-screen errors)
+
+Problems are reported by default. Each report goes to the Unity Console once (as an error, warning or log entry prefixed with `[DirectInput]`) and, in Play Mode, to a card in the top-right corner of the Game view. The card needs no extra packages and works with either input backend and any render pipeline.
+
+A card shows a title. **Show details** adds the operation, the device name and GUID, the error code with its meaning, and what to do. **Copy** puts that text on the clipboard. Repeated reports merge into one card with a count. Cards fade after about 6 seconds (info), 12 seconds (warning) or 20 seconds (error), and stay while hovered or expanded.
+
+- Turn the cards off with `DirectInputLogger.Enabled = false;` or by defining `DIRECTINPUT_DISABLE_TOASTS` in Player Settings > Scripting Define Symbols. Console logging stays on.
+- Report your own problems with `DirectInputLogger.Report(DirectInputNotificationSeverity.Warning, "title", "details")`. It works from any thread.
+- In the Editor, a plugin that cannot be loaded is also reported in edit mode.
+- When a wheel shows up without force feedback, the package gives a likely cause based on its USB vendor ID, for example that the vendor's software is not running. Treat it as a lead, not as a diagnosis.
+- DirectInput cannot see a force-feedback strength of 0 in the vendor's software, an emergency stop, or a force-feedback switch on the wheel. Calls succeed in these cases, so a quiet Game view does not mean that force feedback works.
 
 ## Compatible Devices
 
@@ -139,7 +161,8 @@ Note for pedals: exclusively input readings would work; FFB pedals and haptic de
 
 ## Environment
 
-- Any Unity version that is using the .NET C# v5 should work
+- Unity 2021.2 or newer (the sources use C# 9) with the Input System package 1.0.2 or newer; 64-bit
+  Windows Editor and Standalone only (`package.json` declares `"unity": "2021.2"`).
 
 ### Windows Version Support
 
@@ -149,8 +172,8 @@ The DirectInputManager should run on Windows 10 22H2 and newer (e.g., Windows 11
 
 For developers working on the project:
 
-- Visual Studio 2019 or newer
-- .NET 5 SDK
+- Visual Studio 2026 (v145 toolset, the DLL uses C++20)
+- .NET 5 SDK for the Explorer (.NET 5 is out of support; a newer SDK builds it with a warning)
 - Windows SDK (for DirectInput headers)
 - Microsoft Visual C++ Redistributable
 - C++ build tools if modifying the native DLL
@@ -167,20 +190,41 @@ For end users running the built application:
 - No special DirectX installation is required on modern Windows, as DirectInput is part of the OS
   The project provides force feedback support for DirectInput-compatible devices like joysticks, wheels, and game controllers. It's designed to work both as a standalone .NET application and within Unity projects.
 
-### Additional Installation Info
+### Build the DLL and the Explorer yourself
 
-For Unitypackage, if you do not have some SDKs installed, you may get an error stating that the DLL is not found. To solve that issue, do the following:
+The Explorer is a small test program for the DLL. With it you can list your devices, watch their input and play every force-feedback effect without opening Unity. The repository already contains a built DLL in `Runtime/Plugins/DLL`, so you only need to build the DLL again if you change its source.
 
-> 0. Clone the [DirectInput repository](https://github.com/imDanoush/Unity-DirectInput/),
-> 1. Then go to the `/DirectInputForcefeedback~` folder, where there is a `.sln` Visual Studio project file,
-> 2. Open it and press F5 in VS to build a new DLL, where you'll be asked to install the missing SDKs
-> 3. The newly built DLL will be available in the directory specified by the `output` setting in Visual Studio; then copy it from where it was created, and paste it over the DLL in Unity's `Asset/Plugin` folder for Direct Input. However, this step should be done by Visual Studio after a build by itself.
+You need:
+
+- Visual Studio 2026 with the workload **Desktop development with C++**. It installs the C++ compiler and the Windows SDK.
+- The .NET SDK to build the Explorer. A current version works and prints a warning that .NET 5 is out of support.
+- The [.NET 5 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/5.0) (x64) to run the Explorer. A newer .NET version does not replace it.
+
+#### Build the DLL
+
+1. Open `src~/DirectInputForceFeedback~/DirectInputForceFeedback.sln` in Visual Studio.
+2. Set the configuration to **Release** and the platform to **x64** in the toolbar at the top of the window.
+3. Choose **Build > Build Solution**.
+4. The new `DirectInputForceFeedback.dll` is copied to `Runtime/Plugins/DLL` by the build itself.
+
+#### Build the Explorer
+
+1. Open `src~/DirectInputExplorer~/DirectInputExplorer.sln` in Visual Studio.
+2. Choose **Build > Build Solution**. This solution always builds the Release version.
+
+You can also build the Explorer in a command prompt with `dotnet build -c Release` in the folder `src~/DirectInputExplorer~/DirectInputExplorer`.
+
+#### Start the Explorer
+
+Run `src~/DirectInputExplorer~/DirectInputExplorer/bin/Release/net5.0-windows10.0.22000.0/DirectInputExplorer.exe`. The DLL is in the same folder.
+
+Nothing is sent to your wheel until you attach a device and switch on an effect. STOP ALL and the Esc key release the force. The [Explorer README](src~/DirectInputExplorer~/README.md) describes the window.
 
 ### Force Feedback Axis Support
 
 **Important Note:** This plugin was designed primarily for standard DirectInput wheelbases. Thus, it aims to support force feedback on the first/primary axis of FFB-capable devices.
 
-While the code enumerates all available FFB axes and includes them in effect definitions, the current API functions do not provide individual control over secondary axes.
+The effect is created across every actuator the device enumerates (`DIDFT_AXIS` objects with `DIDOI_FFACTUATOR`), with a direction vector of 10000 on the first actuator and 0 on the others, and one `DICONDITION` per actuator carrying the same values. The current API functions do not provide individual control over secondary axes.
 
 To properly support multiple FFB axes, the API would need to be extended with functions that:
 
@@ -189,6 +233,17 @@ To properly support multiple FFB axes, the API would need to be extended with fu
 - Include axis index parameters in the update functions
 
 These enhancements would enable support for devices with multiple force feedback axes, such as dual-motor joysticks or specialty controllers.
+
+# Tests and engineering notes
+
+- `src~/DirectInputManager.Tests~`: xunit tests of the managed layer (struct layouts, HRESULT handling,
+  poll change detection) that run on any OS with `dotnet test`.
+- `Tests/Editor`: the same layout checks as NUnit tests for the Unity Test Runner.
+- `src~/DirectInputForceFeedback~/tests/helpers_test.cpp`: tests of the DLL's platform-independent
+  helpers (GUID validation, axis clamping, POV to d-pad bits, direction vector); build command in the
+  file header.
+- `docs/engineering-notes.md`: how the package is built and tested, how it works, and why it is
+  built the way it is.
 
 # Notice
 
