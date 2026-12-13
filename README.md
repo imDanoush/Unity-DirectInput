@@ -1,8 +1,9 @@
 # Unity DirectInput Force Feedback W/ Input Manager!
 
 #### Now you can manage your DInput devices natively in addition to FFB Support!
+<img width="977" height="807" alt="image" src="https://github.com/user-attachments/assets/7c26c733-375b-4e08-a33b-9463960d46f6" />
 
-### [Try the Unity Windows build Demo here!](https://drive.google.com/file/d/1IsOmUG8XddhxAxufZc0VPJ8WfZ7Fnmte/view)
+### [Try the Unity Windows build Demo here!](https://drive.google.com/file/d/1SvM4DBmxlxXGa7BHosT_V4RgLyhLclFv/view?usp=sharing)
 
 _! Please bind your DirectInput device keys by pressing the F2 button, or by clicking the Quick Setup button (the top-left side of the screen) after playing the demo._
 
