@@ -53,13 +53,12 @@ https://github.com/imDanoush/Unity-DirectInput.git
 
 7. **Install**: Click the **Install** button and Unity will download and install the package
 
-### **Alternative: Manual Installation**
+### **Alternative: Copy into Assets (not recommended)**
 
-If you prefer manual installation or don't have Git installed:
+If you can't use the Package Manager, you can copy the package source directly into your Unity project's `Assets` folder. This is **not recommended** — it bypasses package management, versioning and updates. Prefer the UPM Git URL method above.
 
-- Download the plugin package from the Releases section
-- Copy the package into your Unity project's `Packages` folder (the native DLL ships inside `Runtime/Plugins/DLL/`)
-- Import one of the example UnityPackages from `Samples~/`
+- Copy the `Runtime` and `Editor` folders from this repository into your Unity project's `Assets` folder (the native DLL ships inside `Runtime/Plugins/DLL/`)
+- The example UnityPackages are under `Samples~/`
 
 ### **After Installation**
 
